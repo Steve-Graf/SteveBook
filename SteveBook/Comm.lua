@@ -468,9 +468,8 @@ end
 
 -- What the game really did with each message. AceComm hands the result of every real send (one per
 -- part) to a callback; the addon never looked, so a refused message was invisible. Now each result is
--- counted per path, a refusal is announced in chat (at most once a minute per kind) and the transient
--- kinds are sent again. /book net shows the totals.
-local lastWarn = {}
+-- counted per path, logged (not printed: players only found it noise) and the transient kinds are sent
+-- again. /book net shows the totals.
 local sendingType                    -- the message type Comm.Send is handing to transmit right now (for the delay record)
 local MAX_RESENDS = 2
 
@@ -504,13 +503,7 @@ local function record(arg, ok, code)
     s.fail = s.fail + 1
     s.codes[why] = (s.codes[why] or 0) + 1
     s.lastCode, s.lastAt = why, clock()
-    netLog(("REFUSED by %s: %s"):format(arg.dist, resultName(why)))
-    local key = arg.dist .. tostring(why)
-    if not lastWarn[key] or clock() - lastWarn[key] >= 60 then
-        lastWarn[key] = clock()
-        say(("The game refused a message sent by %s: %s. /book net has the totals."):format(
-            arg.dist == "GUILD" and "guild" or "channel", resultName(why)))
-    end
+    netLog(("REFUSED by %s: %s"):format(arg.dist, resultName(why)))     -- never printed: /book net and /book debug show it
     if (code == nil or retryable(code)) and (arg.tries or 0) < MAX_RESENDS and not arg.waiting and C_Timer and C_Timer.After then
         arg.waiting = true
         C_Timer.After(1.5 + (arg.tries or 0), function()
@@ -698,8 +691,8 @@ local function flush()
             if guildReady() then
                 dbg(nil, "channel for %s never came up; %d message(s) went by guild only", code, #list)
             else
-                say("Could not join the channel for book " .. code .. ", so " .. #list ..
-                    " message(s) were dropped. Is the 10-channel limit reached?")
+                -- not printed: it fires for anyone whose channel is slow or full. Logged; /book net shows it.
+                dbg(nil, "channel for %s never came up; %d message(s) were dropped (10-channel limit reached?)", code, #list)
             end
         else
             tryJoin(code)

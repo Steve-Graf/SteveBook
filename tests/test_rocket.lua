@@ -405,9 +405,9 @@ end
 -- the launcher's rocket button
 UI.Show(); settle()
 local plays = allByText("Play vs Steve")
-eq(#plays, 4, "every game, the rocket included, offers the house")
+eq(#plays, 5, "every game, the rocket included, offers the house")
 db.rocket.host = nil
-click(plays[4])
+click(plays[5])
 eq(db.rocket.host, "Steve", "the rocket button opens Steve's rocket")
 
 -- /rocket

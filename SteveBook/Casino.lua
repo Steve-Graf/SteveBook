@@ -24,15 +24,16 @@ local Odds, Roulette = ns.Odds, ns.Roulette
 Casino.GAMES = {
     roulette  = { title = "Roulette",  prefix = "RLT", ready = true },
     blackjack = { title = "Blackjack", prefix = "BJK", ready = true },
-    dice      = { title = "Dice",      prefix = "DCE", ready = true, houseOnly = true },    -- only against a house (SPEC §11b)
+    dice      = { title = "Death Roll", prefix = "DCE", ready = true, houseOnly = true },    -- shown as "Death Roll"; the id stays `dice` (saved data, table codes, messages). Only against a house (SPEC §11b)
+    plinko    = { title = "Plinko",    prefix = "PLK", ready = true, houseOnly = true },    -- only against a house (SPEC §11d)
     rocket    = { title = "Rocket",    prefix = "RKT", ready = true, houseOnly = true, noTable = true },   -- no table at all (SPEC §11c)
 }
 -- Per-game round logic (everything except roulette, which lives in this file): a game registers
 -- Casino.Engines[game] = { Init, PlaceBet, ClearBets, OnRemoved, OnClosed, Recover, Public, ... }.
 Casino.Engines = {}
 local function engine(t) return Casino.Engines[t.game] end
-Casino.GAME_ORDER = { "roulette", "blackjack", "dice", "rocket" }
-Casino.MAX_SEATS = { roulette = 12, blackjack = 5, dice = 1 }       -- seats per table (blackjack shows five rows)
+Casino.GAME_ORDER = { "roulette", "blackjack", "dice", "plinko", "rocket" }
+Casino.MAX_SEATS = { roulette = 12, blackjack = 5, dice = 1, plinko = 1 }       -- seats per table (blackjack shows five rows)
 Casino.HISTORY_KEEP = 12
 Casino.SPIN_SECONDS = 3
 Casino.DEFAULT_MIN_BET = 100                 -- 1s

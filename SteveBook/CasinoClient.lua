@@ -196,6 +196,16 @@ function Client.ApplyResult(store, code, p)
         end
         while #t.rolls > LOG_KEEP + 4 do table.remove(t.rolls) end
     end
+    if t.game == "plinko" and p.number then                -- plinko: my last few drops, newest first
+        t.drops = t.drops or {}
+        for _, r in ipairs(p.results) do
+            if r.name == t.me then
+                local b = r.bets and r.bets[1]
+                table.insert(t.drops, 1, { slot = p.number, risk = b and b.pick, amount = b and b.amount, net = r.net, round = p.round })
+            end
+        end
+        while #t.drops > LOG_KEEP + 4 do table.remove(t.drops) end
+    end
     t.bets = {}
     t.pending = {}
     for _, r in ipairs(p.results) do
@@ -276,9 +286,12 @@ function Client.MyHands(t, myName)
     for _, h in ipairs(bj.hands or {}) do if h.name == myName then return h.hands end end
 end
 
--- Can I place a bet right now?
+-- Can I place a bet right now? At a house blackjack table the finished hand stays on show (no timer), and a wager
+-- then deals the next one.
 function Client.CanBet(t)
-    return t ~= nil and t.status == "seated" and t.state ~= nil and t.state.status == "betting"
+    if not (t ~= nil and t.status == "seated" and t.state ~= nil) then return false end
+    if t.state.status == "betting" then return true end
+    return t.house ~= nil and t.game == "blackjack" and t.state.status == "results"
 end
 
 return Client

@@ -68,6 +68,10 @@ local function onPlayerMessage(msgType)
         local t = hosted(code)
         if not t or sender == t.hostName then return end
         activeAt[code] = now()
+        if t.house and t.game == "blackjack" and t.status == "results" and msgType == "TBL_BET" and type(payload) == "table" then
+            CasinoNet.NextBlackjackRound(code)          -- the finished hand was waiting for this wager (no timer at a house)
+            payload.round = t.round                     -- (the player's window still showed the old round's number)
+        end
         local rev = t.rev
         local out, events = Casino.Handle(t, sender, msgType, payload, now())
         send(code, out)
@@ -182,12 +186,14 @@ function CasinoNet.Spin(t)
     return true
 end
 
--- Dice: the dice tumble for Dice.ROLL_SECONDS, then the number is drawn and paid (a house table only: the
--- automatic rules start it as soon as the bet is in).
+-- Dice and plinko: the dice tumble for Dice.ROLL_SECONDS (plinko: no wait), then the number is drawn and paid (a
+-- house table only: the automatic rules start it as soon as the bet is in).
+local function rollEngine(t) return t.game == "plinko" and ns.Plinko or ns.Dice end
+
 local function finishRoll(code)
     local t = hosted(code)
     if not (t and t.status == "rolling") then return end
-    local r = ns.Dice.Finish(t, nil, now())
+    local r = rollEngine(t).Finish(t, nil, now())
     if not r then return end
     send(code, { { type = "TBL_RESULT", payload = Casino.ResultMessage(t) }, stateMsg(t) })
     if t.house then CasinoNet.HouseRound(t, r) end
@@ -195,12 +201,13 @@ local function finishRoll(code)
 end
 
 function CasinoNet.Roll(t)
-    local ok, err = ns.Dice.Roll(t, now())
-    if not ok then return nil, err == "not_betting" and "The dice are already rolling." or (err == "no_bets" and "Nobody has bet yet." or err) end
+    local E = rollEngine(t)
+    local ok, err = E.Roll(t, now())
+    if not ok then return nil, err == "not_betting" and "The roll is already under way." or (err == "no_bets" and "Nobody has bet yet." or err) end
     send(t.code, { stateMsg(t) })
     changed(t.code)
     local code = t.code
-    if C_Timer and C_Timer.After then C_Timer.After(ns.Dice.ROLL_SECONDS, function() finishRoll(code) end)
+    if C_Timer and C_Timer.After and E.ROLL_SECONDS > 0 then C_Timer.After(E.ROLL_SECONDS, function() finishRoll(code) end)
     else finishRoll(code) end
     return true
 end
@@ -250,7 +257,9 @@ local function finishBlackjack(code)
     send(code, { { type = "TBL_RESULT", payload = Casino.ResultMessage(t) }, stateMsg(t) })
     if t.house then CasinoNet.HouseRound(t, r) end
     changed(code)
-    -- the round stays on the table for a few seconds, then betting reopens
+    -- the round stays on the table for a few seconds, then betting reopens. At a house table there is nobody to
+    -- wait for: the finished hand stays on show until the player's next wager, which starts the next hand at once.
+    if t.house then return end
     if C_Timer and C_Timer.After then C_Timer.After(ns.BlackjackTable.RESULTS_SECONDS, function() CasinoNet.NextBlackjackRound(code) end)
     else CasinoNet.NextBlackjackRound(code) end
 end
@@ -343,7 +352,7 @@ function CasinoNet.AutoCheck(t)
     elseif act == "start" then
         local ok, err
         if t.game == "blackjack" then ok, err = CasinoNet.Deal(t)
-        elseif t.game == "dice" then ok, err = CasinoNet.Roll(t)
+        elseif t.game == "dice" or t.game == "plinko" then ok, err = CasinoNet.Roll(t)
         else ok, err = CasinoNet.Spin(t) end
         if not ok then
             t.autoAt = nil                             -- do not retry every second: the next bet starts a new countdown
@@ -757,7 +766,7 @@ function CasinoNet.HouseRound(t, r)
         House.RecordRound(House.Record(db(), t.house), t.game, mine, House.TableNet(t))
         reportSoon(t.house)
     end
-    if t.status == "betting" then CasinoNet.HouseRefill(t) end
+    if t.status == "betting" or t.status == "results" then CasinoNet.HouseRefill(t) end
 end
 
 ------------------------------------------------------------------------------------------
@@ -869,6 +878,7 @@ function handlers.TBL_RESULT(sender, p, code)
     local tc = tableFor(code, sender)
     if not (tc and tc.status == "seated") then return end
     Client.ApplyResult(db().casinoCache, code, p)
+    if tc.game == "plinko" then return end             -- the window shows the ball land (a chat line would give it away first)
     local label
     if tc.game == "dice" and p.number then
         label = "Rolled " .. p.number
@@ -980,6 +990,28 @@ function CasinoNet.DiceBet(code, amount, target)
     seq = seq + 1
     local ref = ("%d-%04d-%d"):format(now(), math.random(0, 9999), seq)
     local bet = { kind = "roll", amount = amount, pick = target }
+    Client.NewPending(db().casinoCache, code, ref, bet, now())
+    cache(code).pending[ref].round = st.round
+    ns.Comm.Send("TBL_BET", { ref = ref, round = st.round, bet = bet }, code)
+    changed(code)
+    return true
+end
+
+-- Plinko: drop the ball at risk level `risk` (1 low, 2 medium, 3 high) with `amount` at stake. A house table drops
+-- as soon as the bet is in.
+function CasinoNet.PlinkoBet(code, amount, risk)
+    local tc = cache(code)
+    if not Client.CanBet(tc) then return nil, "Betting is closed right now." end
+    local st, Plinko = tc.state, ns.Plinko
+    if not Plinko.ValidRisk(risk) then return nil, "Pick low, medium or high risk." end
+    if type(amount) ~= "number" or amount % Odds.STAKE_STEP ~= 0 or amount <= 0 then return nil, "Bets are whole silver." end
+    if amount < st.minBet then return nil, "The minimum bet is " .. money(st.minBet) .. "." end
+    if amount > st.maxBet then return nil, "The maximum bet is " .. money(st.maxBet) .. "." end
+    if amount > (tc.balance or 0) then return nil, "You only have " .. money(tc.balance or 0) .. " in chips." end
+    if Client.Staked(tc) > 0 then return nil, "Your ball is already on its way." end
+    seq = seq + 1
+    local ref = ("%d-%04d-%d"):format(now(), math.random(0, 9999), seq)
+    local bet = { kind = "drop", amount = amount, pick = risk }
     Client.NewPending(db().casinoCache, code, ref, bet, now())
     cache(code).pending[ref].round = st.round
     ns.Comm.Send("TBL_BET", { ref = ref, round = st.round, bet = bet }, code)

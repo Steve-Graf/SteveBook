@@ -16,8 +16,10 @@ Model.lua
 Casino.lua
 BlackjackTable.lua
 Dice.lua
+Plinko.lua
 Rocket.lua
 House.lua
+Settings.lua
 Bookie.lua
 Import.lua
 Cache.lua
@@ -28,9 +30,12 @@ BookieNet.lua
 BookLobby.lua
 CasinoNet.lua
 RocketNet.lua
+Taxi.lua
 UI\Bookie.lua
 UI\Bettor.lua
 UI\Minimap.lua
 UI\Casino.lua
 UI\Rocket.lua
+UI\Plinko.lua
+UI\Settings.lua
 Core.lua

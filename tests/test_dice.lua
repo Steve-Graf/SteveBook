@@ -56,7 +56,7 @@ local NOW = 5000
 local seed = 0
 local function rand(n) seed = seed + 7; return (seed % n) + 1 end
 check(not Casino.Create({}, { game = "dice" }, "Host", NOW, rand), "dice cannot be hosted as an ordinary table")
-eq(select(2, Casino.Create({}, { game = "dice" }, "Host", NOW, rand)), "Dice is only played against a house.", "and says why")
+eq(select(2, Casino.Create({}, { game = "dice" }, "Host", NOW, rand)), "Death Roll is only played against a house.", "and says why")
 local t = assert(Casino.Create({}, { game = "dice", house = true, name = "D", minBet = 100, maxBet = 10000 }, "Host", NOW, rand))
 check(t.code:find("^DCE%-"), "code prefix DCE"); eq(t.maxSeats, 1, "one seat")
 assert(Casino.RequestJoin(t, "Ann", NOW)); assert(Casino.Admit(t, "Ann", 50000, NOW))
@@ -198,7 +198,7 @@ local dtext = textOf("Roll under a number you pick")
 check(dtext ~= nil, "the casino window explains dice")
 local hostBtns = allByText("Host a table"); check(not hostBtns[3]:IsEnabled(), "dice has no Host button")
 check(allByText("Join a table")[3] ~= nil and not allByText("Join a table")[3]:IsEnabled(), "nor a Join button")
-check(#allByText("Play vs Steve") == 4, "but a house button")
+check(#allByText("Play vs Steve") == 5, "but a house button")
 
 math.random = realRandom
 eq(#stub.errors, 0, "no errors: " .. table.concat(stub.errors, "; "))

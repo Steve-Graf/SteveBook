@@ -93,18 +93,24 @@ on `/book loopback`, host a table and join it from the list.
 **Play against the house.** Only Steve runs a house (`House.BOOKIES` in `House.lua`); everyone else plays at it. He can open it (`/casino house`, or **My house** in the casino window):
 friends then see **Play vs <bookie>** next to each game and play roulette or blackjack alone against the bookie's bank,
 any time, even while the bookie is offline. Blackjack deals the moment the wager is in; in roulette the player places
-bets and presses **Spin**. The game runs on the player's own client; it counts their results and sends the totals to
+bets and presses **Spin**. At a house blackjack has no pause between hands: the finished hand stays on the table and your next bet deals the next one. The game runs on the player's own client; it counts their results and sends the totals to
 the bookie whenever both are online (the bookie must have been online once, so the friend's client knows the bet
 limits). The bookie's **House** window lists each player's rounds, amount wagered and result, and what is owed; **Settle**
 (click twice) records that you paid or were paid, in game. Players see "Steve owes you 5s" in their window. Because the
 game runs on the player's side this is trust-based, like the rest of the credit system: the bookie's client only
 rejects totals that cannot be true. Set the bet limits in the House window.
 
-**Dice (against a house only).** Next to roulette and blackjack the casino window lists **Dice**, which only has the
+**Death Roll (against a house only).** Next to roulette and blackjack the casino window lists **Death Roll** (called Dice in earlier versions), which only has the
 **Play vs <bookie>** button. Pick a number from 2 to 95 and a stake: the bet wins when a 1-100 roll comes up **that number or
 lower**, so a low number is unlikely and pays a lot (49 pays 2x, 10 pays 9.8x, 2 pays 49x; the house keeps 2% at every
-number). The dice roll the moment you press Roll. The most a single roll can cost the bookie is 49 times the house's maximum
+number). The roll happens the moment you press Roll. The most a single roll can cost the bookie is 49 times the house's maximum
 bet, so keep that limit modest.
+
+**Plinko (against a house only).** The casino window lists **Plinko**, with only the **Play vs <bookie>** button. Pick a risk
+(Low, Medium or High) and a stake and press **Drop the ball**: it falls through 12 rows of pegs into one of 13 slots, and each slot pays
+a multiple of your stake (the middle ones less than the stake, the edges most). Low risk pays at most 10x, medium 33x and high 49x, and
+the house keeps about 2% in the long run. The result is decided the moment you press Drop; the window then shows the ball landing.
+The most a single drop can cost the bookie is 49 times the house's maximum bet.
 
 **The rocket (against a house only).** One rocket for everyone at the house: it launches, climbs and explodes, pauses 10
 seconds, and launches again, all the time, whether or not the bookie is online. Open it with `/rocket` (again to close), or the house button next to
@@ -114,6 +120,13 @@ is on the rocket and where they bailed, and after the explosion who crashed. Eve
 the bookie's house announces (and the server clock), so nothing is sent while it flies. The price is that a modified client could
 see the explosion coming; the others' bails are public. A winning bail can pay up to about 49 times the stake, so keep the house's
 maximum bet modest. The bookie's client needs this version once, so that the house announces its rocket number.
+
+## Settings
+
+`/book settings` (or the **Settings** button in the bet window) opens the settings window. Everything is off until you turn it on.
+**Open the sportsbook / the casino when I take a flight path** opens that window when your character gets on a flight path (once per
+flight; nothing happens on landing). The game has to answer `UnitOnTaxi("player")`; to check it, fly somewhere and run
+`/dump UnitOnTaxi("player")` (it should print `true`).
 
 ## Tests
 
@@ -133,6 +146,7 @@ Run these on the Windows machine and report anything that prints `nil` or `false
     /run local e=CreateFrame("EditBox",nil,UIParent,"InputBoxTemplate") for _,m in ipairs({"HighlightText","SetFocus","SetEnabled","ClearAllPoints","SetMaxLetters"}) do print(m, e[m]~=nil) end e:Hide()
     /run local e=CreateFrame("EditBox",nil,UIParent) local t=UIParent:CreateTexture() print(e.SetMultiLine~=nil, e.SetFontObject~=nil, t.SetColorTexture~=nil) e:Hide()
     /dump ChatFrame_AddMessageEventFilter, ChatFrame_RemoveChannel, ChatFrameUtil, NUM_CHAT_WINDOWS
+    /dump UnitOnTaxi                                -- the flight path setting needs it (and prints true for UnitOnTaxi("player") while flying)
     /dump securecallfunction, GetFramerate, table.wipe, Enum.SendAddonMessageResult, C_ChatInfo.SendAddonMessageLogged, issecretvalue
     /run print(Ambiguate("Bob-"..GetNormalizedRealmName(), "none"), Ambiguate("Bob-Other Realm", "none"))   -- expect: Bob  and  Bob-OtherRealm
     /run local e=CreateFrame("EditBox",nil,UIParent) print(e.HasFocus~=nil, e.SetJustifyH~=nil, GameTooltip~=nil and GameTooltip.SetOwner~=nil, GameFontNormalSmall~=nil) e:Hide()

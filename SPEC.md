@@ -282,8 +282,9 @@ messages.
   message waited before it left (`SLOW ...`), and shows the reason on a rejection.
 - **Seeing refusals.** Short messages go straight to ChatThrottleLib so the game's own result code
   survives (AceComm's callback wrapper drops it). Every result is counted per path; a refusal is
-  announced in chat (once a minute per kind), `ChannelThrottle`/`GeneralError` are sent again, and
-  `/book net` shows "accepted / refused (codes)" per path.
+  logged but **not printed to chat** (players found it noise; a message that cannot be sent because
+  its channel never came up is the same: logged only), `ChannelThrottle`/`GeneralError` are sent
+  again, and `/book net` shows "accepted / refused (codes)" per path.
 - **Test.** `tests/test_twoclients.lua` runs a host and two friends as separate addon instances, passes
   their real wire messages between them and, with the fake game enforcing the 10 + 1/s limit, asserts how
   many messages a round uses and how long seating, bets, the deal and a move take.
@@ -385,6 +386,10 @@ TOTAL|NFL|PHI @ DAL|2026-11-26T16:30-05:00|47.5|Over:-110|Under:-110
   (abbreviation, full name or nickname) at the same start time and never guesses. Paste the answer
   into the same panel and press Settle. In an edit box a `|` is written `||`; the importer and the
   site read either form.
+- **Soccer (Premier League, `EPL`).** The wowbook site offers `EPL` (ESPN `soccer/eng.1`). Markets have two
+  sides, so soccer's three-way moneyline (home / draw / away) is **not** posted: only the spread (usually ±0.5, 1.5)
+  and total (2.5, 3.5) are, and `FINAL` lines settle them from the goals. A real three-way market would need a
+  third selection in the model, protocol, slip and UI.
 - Optionally wrap the whole block with a `GB1:` prefix + base64 later, if pasting raw text proves
   fragile. Not supported yet: such a block is reported as unsupported.
 
@@ -560,7 +565,10 @@ while the bookie is offline. (`House.lua` is the pure logic; the glue is the "ho
   wagered, no win beyond 49:1). Bet limits are enforced by the player's client.
 - **Rounds.** Blackjack: `t.auto = true` with `t.autoSeconds = 0`, so `Casino.AutoTick` returns `start` as soon as a wager
   is in (the hand is dealt at once). Roulette: the player's own **Spin** button (`CasinoNet.HouseSpin`, once a bet is on
-  the table). The roulette wheel has a single zero. After a round betting reopens as usual (blackjack after the 5 s results).
+  the table). The roulette wheel has a single zero. After a roulette round betting reopens as usual. **Blackjack has no pause at a house**: the finished hand
+  stays on the table (status `results`, no timer) and the player's next wager, which `Client.CanBet` allows then, first opens the
+  next round (`CasinoNet.NextBlackjackRound`, from `onPlayerMessage`) and is dealt at once; the chips are topped up as soon as the
+  hand is paid (`House.Refill` accepts `results`). An ordinary table keeps its `BlackjackTable.RESULTS_SECONDS` (5 s) pause.
 - **Chips are credit.** Before each round (`House.Refill`) the player's chips are topped up to `House.FLOAT_BETS` (5) maximum
   bets, whole silver, by the bookie's credit (`bought` grows with it), so the result is always chips minus credit and cannot
   drift. There is no maximum loss: players may keep losing.
@@ -582,7 +590,7 @@ while the bookie is offline. (`House.lua` is the pure logic; the glue is the "ho
 
 ---
 
-## 11b. Dice (roll under)
+## 11b. Death Roll (roll under; internal id `dice`)
 
 A solo game for a house (§11a): `Dice.lua` is the rules and the engine (`Casino.Engines.dice`; `Casino.GAMES.dice` is
 `houseOnly`, so it cannot be hosted as a table or joined, and it appears in the casino window only as the **Play vs <bookie>**
@@ -639,4 +647,44 @@ explodes loses the stake. `Rocket.lua` is the pure maths, `RocketNet.lua` the gl
   bookie's client only rejects totals that cannot be true (`House.Plausible`).
 - **Exposure.** A winning bail can pay up to 49.99x the stake, so the most one bet can cost the bookie is about 49x the house's
   maximum bet.
+
+---
+
+## 11d. Plinko
+
+A solo game for a house (§11a), built like Death Roll: `Plinko.lua` is the rules and the engine (`Casino.Engines.plinko`;
+`Casino.GAMES.plinko` is `houseOnly`, code prefix `PLK`, one seat), `CasinoNet.PlinkoBet` places the bet, `UI/Plinko.lua` is the
+window. It appears in the casino window only as the **Play vs <bookie>** button and shares the dice round machinery
+(`CasinoNet.Roll`/`finishRoll`, status `rolling`, `t.auto` with `t.autoSeconds = 0`).
+
+- **The board.** 12 rows of pegs (`Plinko.ROWS`), so 13 slots (`Plinko.SLOTS`, numbered 1..13 from the left; slot = rights + 1).
+  At every peg the ball goes left or right with equal chance, so slot s has chance `C(12, s - 1) / 4096` (`Plinko.Chance`); the
+  middle slot is 924/4096, an edge slot 1/4096.
+- **The bet** is `{ kind = "drop", amount, pick = risk }`, risk 1 low, 2 medium, 3 high; whole silver within the house's limits, one
+  per drop. Risk only changes what the slots pay (`Plinko.PAYS`, hundredths of the stake, stake included, listed from the middle
+  slot out): low 0.45x ... 10x, medium 0.25x ... 33x, high 0.15x ... 49x. Every table returns 97.85-97.94% of the stake over the long
+  run (`Plinko.ReturnToPlayer`; a test keeps it between 97% and 98%), so the house keeps about 2% like Death Roll, and no slot pays
+  more than 49x, the cap of `House.MAX_WIN_RATIO`, so the bookie's exposure is 49x the house's maximum bet.
+- **The drop.** The slot is drawn the moment the bet is in (`Plinko.Finish`: 12 calls of `math.random(2)`), the bet is paid and
+  betting reopens at once, `TBL_RESULT.number` is the slot, and the result counts in the house report (`games.plinko`). The window
+  then plays a short picture of a ball falling (about 2 s) along `Plinko.Path(slot, round)`, a fall that depends only on the slot
+  and the round number and has exactly `slot - 1` rights; it holds the payout back from the chips line until the ball lands, and
+  does not allow a new drop meanwhile. There is no chat line (it would give the result away). A reload mid-drop returns the bet.
+- **Window.** The board (pegs, the slots with their pays for the chosen risk, the ball), a Risk row (Low / Medium / High) with a line
+  on what it means, the last drop (multiplier and win or loss), a stake box with quick stakes, **Drop the ball** (glows when ready),
+  and the player's last drops. The client keeps them in `tc.drops`.
+
+---
+
+## 12. Settings
+
+`Settings.lua` (pure) holds the addon's own settings in `SteveBookDB.settings = { [key] = boolean }`; a key never set has its
+default, and everything is **off by default**. The window is `UI/Settings.lua`: `/book settings` (or `/book options`) or the
+**Settings** button in the bet window; each setting is a row with an On / Off button.
+
+- **Open on a flight path** (`openBookOnTaxi`: the sportsbook, `openCasinoOnTaxi`: the casino). `Taxi.lua` asks
+  `UnitOnTaxi("player")` once a second (a ticker, `Taxi.Check`) and acts only when the answer turns from no to yes, so a window the
+  player closes in flight stays closed, turning a setting on mid-flight opens nothing, and landing does nothing. With both on, both
+  open. A client without `UnitOnTaxi` does nothing. Not verified in WoW: Forever: check with `/dump UnitOnTaxi("player")` while on a
+  flight path (it should print `true`).
 

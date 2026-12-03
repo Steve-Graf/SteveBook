@@ -961,6 +961,11 @@ local function build()
         C.Show()
     end)
     ui.casino:SetPoint("LEFT", ui.join, "RIGHT", 6, 0)
+    ui.settings = button(frame, "Settings", 70, function()
+        local W = ns.UI and ns.UI.Settings
+        if W and W.Toggle then W.Toggle() end
+    end)
+    ui.settings:SetPoint("LEFT", ui.casino, "RIGHT", 6, 0)
     ui.status = label(frame, "GameFontNormal", "RIGHT")
     ui.status:SetPoint("TOPRIGHT", -PAD, -34)
 

@@ -453,7 +453,7 @@ end
 
 local function buildLauncher()
     local L = launcher
-    local f = newWindow("SteveBookCasinoFrame", 560, 540, "SteveBook Casino")
+    local f = newWindow("SteveBookCasinoFrame", 560, 586, "SteveBook Casino")
     L.frame = f
 
     -- home: games and tables
@@ -471,6 +471,7 @@ local function buildLauncher()
         row.note:SetText(GREY .. (({ roulette = "Everyone bets on the same wheel. The host spins.",
             blackjack = "Everyone plays the dealer at the same table. Blackjack pays 3:2.",
             dice = "Roll under a number you pick: the lower, the more it pays. Against a house only.",
+            plinko = "Drop a ball through the pegs into a slot that pays a multiple of your stake. Against a house only.",
             rocket = "One rocket for everyone: bail before it explodes. Against a house only." })[id] or "") .. "|r")
         row.host = button(L.home, "Host a table", 110, function() setMode("host", id) end)
         at(row.host, L.home, 170, y - 2)
@@ -1884,18 +1885,22 @@ local function refreshBlackjack()
     elseif st and st.status == "results" and pub then
         glow(B.hit, false); glow(B.stand, false)
         B.hit:Hide(); B.stand:Hide(); B.double:Hide(); B.split:Hide()
-        local left = pub.nextAt and (pub.nextAt - GetServerTime()) or 0
         B.actTitle:SetText(GOLD .. "Round over|r")
-        B.timer:SetText(MUTED .. ("next round in %d s"):format(math.max(0, left)) .. "|r")
-        local frac = math.max(0, math.min(1, left / ns.BlackjackTable.RESULTS_SECONDS))
-        B.barFill:SetSize(math.max(1, B.barW * frac), 6); B.barTrack:Show(); B.barFill:Show()
+        if tc.house then                                   -- no timer at a house: the next wager deals the next hand
+            B.timer:SetText(""); B.barTrack:Hide(); B.barFill:Hide()
+        else
+            local left = pub.nextAt and (pub.nextAt - GetServerTime()) or 0
+            B.timer:SetText(MUTED .. ("next round in %d s"):format(math.max(0, left)) .. "|r")
+            local frac = math.max(0, math.min(1, left / ns.BlackjackTable.RESULTS_SECONDS))
+            B.barFill:SetSize(math.max(1, B.barW * frac), 6); B.barTrack:Show(); B.barFill:Show()
+        end
         local mine = Client.MyHands(tc, me)
         if mine and outcomeBadge(mine) then
             local net = handsNet(mine)
             local said = net > 0 and (GREEN .. "You won +" .. money(net) .. "|r") or (net < 0 and (RED .. "You lost " .. money(-net) .. "|r") or "You got your bet back.")
-            B.waiting:SetText(said .. MUTED .. "   Get ready to place a new bet.|r")
+            B.waiting:SetText(said .. (tc.house and (GOLD .. "   Place a bet to deal the next hand.|r") or (MUTED .. "   Get ready to place a new bet.|r")))
         else
-            B.waiting:SetText(MUTED .. "You sat this round out. Get ready to place a bet.|r")
+            B.waiting:SetText(tc.house and (GOLD .. "Place a bet to deal the next hand.|r") or (MUTED .. "You sat this round out. Get ready to place a bet.|r"))
         end
     else
         B.actTitle:SetText(MUTED .. "Your decision|r")
@@ -2036,7 +2041,7 @@ local function refreshDice()
     local tc = diceTable()
     if not tc then D.frame:Hide(); return end
     local st, Dice = tc.state, ns.Dice
-    D.head:SetText(tc.name or "Dice")
+    D.head:SetText(tc.name or "Death Roll")
     local statusText
     if not st then statusText = GOLD .. "Waiting for the table...|r"
     elseif st.status == "rolling" then statusText = GOLD .. "Rolling...|r"
@@ -2084,7 +2089,7 @@ local function refreshDice()
     glow(D.roll, can)
     local hint = ""
     if (D.message or "") ~= "" then hint = D.message
-    elseif tc.status == "seated" and st and st.status == "betting" then hint = MUTED .. "Pick a target and a stake, then press Roll. The dice roll as soon as you do.|r" end
+    elseif tc.status == "seated" and st and st.status == "betting" then hint = MUTED .. "Pick a target and a stake, then press Roll. The roll happens as soon as you do.|r" end
     D.msg:SetText(hint)
 end
 
@@ -2223,6 +2228,7 @@ function UI.Refresh()
     refreshTable()
     refreshBlackjack()
     refreshDice()
+    if ns.UI.Plinko and ns.UI.Plinko.Refresh then ns.UI.Plinko.Refresh() end
     refreshHouse()
 end
 
@@ -2237,7 +2243,10 @@ end
 function UI.OpenTable(code)
     code = ns.Protocol.CanonicalCode(code)
     UI.Hide()                                  -- the launcher steps aside
-    if gameOfCode(code) == "dice" then
+    if gameOfCode(code) == "plinko" and ns.UI.Plinko then
+        ns.UI.Plinko.Open(code)
+        return
+    elseif gameOfCode(code) == "dice" then
         if not D.frame then buildDice() end
         diceCode = code
         diceMessage("")
@@ -2293,4 +2302,5 @@ CN.SetWindowCheck(function(code)
     code = ns.Protocol.CanonicalCode(code)
     return (bjCode == code and bj.frame ~= nil and bj.frame:IsShown()) or (playCode == code and play.frame ~= nil and play.frame:IsShown())
         or (diceCode == code and D.frame ~= nil and D.frame:IsShown())
+        or (ns.UI.Plinko ~= nil and ns.UI.Plinko.IsOpen(code))
 end)

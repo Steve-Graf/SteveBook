@@ -264,8 +264,12 @@ do
     for i = 2, #mine do
         check(mine[i].at - mine[i - 1].at >= 4.99, "attempts are at least 5s apart (gap " .. string.format("%.1f", mine[i].at - mine[i - 1].at) .. ")")
     end
-    eq(printed("Could not join the channel for book MLB%-FAIL"), 1, "one chat warning")
-    check(printed("2 message%(s%) were dropped") == 1, "the warning counts the dropped messages")
+    eq(printed("Could not join the channel"), 0, "no chat warning: players found it noise")
+    local logged = false
+    for _, l in ipairs(SteveBookDB.netLog or {}) do
+        if l:find("channel for MLB-FAIL never came up; 2 message(s) were dropped", 1, true) then logged = true end
+    end
+    check(logged, "...but the dropped messages are in the log")
     local at60 = #mine
     tick(120)
     local after = 0
@@ -803,7 +807,7 @@ do
     IsInGuild = nil
 end
 
--- 19. what the game really did with each message is recorded, announced and (when transient) retried
+-- 19. what the game really did with each message is recorded, logged (not printed) and (when transient) retried
 do
     local code = "RES-TEST"
     IsInGuild = function() return true end
@@ -821,7 +825,7 @@ do
     local okBefore = (before.GUILD and before.GUILD.ok or 0)
     Comm.Send("MARKET", { rev = 1, market = { id = 1 } }, code); tick(3)
     check((Comm.SendStats().GUILD.ok or 0) > okBefore, "an accepted guild send is counted")
-    -- the game refuses with a transient code: counted, announced once, sent again
+    -- the game refuses with a transient code: counted, logged, sent again
     answer = 8                                              -- ChannelThrottle
     calls = 0
     local printedBefore = #stub.printed
@@ -829,7 +833,10 @@ do
     check(Comm.SendStats().GUILD.fail >= 1 and Comm.SendStats().CHANNEL.fail >= 1, "refusals are counted per path")
     local warned = 0
     for i = printedBefore + 1, #stub.printed do if stub.printed[i]:find("refused a message", 1, true) then warned = warned + 1 end end
-    check(warned >= 1 and warned <= 2, "a refusal is announced in chat, not once per message (" .. warned .. ")")
+    eq(warned, 0, "a refusal is not printed to chat")
+    local logged = false
+    for _, l in ipairs(SteveBookDB.netLog or {}) do if l:find("REFUSED by", 1, true) then logged = true end end
+    check(logged, "...it goes to the log")
     local afterFirst = calls
     for _ = 1, 4 do stub.runAfters(); tick(2) end
     check(calls > afterFirst, "a transient refusal is sent again")

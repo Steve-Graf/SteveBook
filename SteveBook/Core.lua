@@ -22,6 +22,7 @@ local function help()
     say("/casino            open the casino (roulette and blackjack tables)")
     say("/rocket            open the rocket (or close it): one rocket for everyone at Steve's house")
     say("/casino house      your house: friends play alone against you, even while you are offline; who owes whom")
+    say("/book settings     the settings window (open the sportsbook or casino when you take a flight path; off by default)")
     say("/book icon         show or hide the minimap icon")
     say("/book ratio        toggle odds between American (-110) and ratio (0.91x) display")
     say("/book debug        print every message sent and received (for troubleshooting)")
@@ -90,6 +91,9 @@ local function handle(msg)
         local ui = ns.UI and ns.UI.Casino
         if rest:lower() == "house" and ui and ui.OpenHouse then ui.OpenHouse()
         elseif ui and ui.Toggle then ui.Toggle() else say("The casino is not available.") end
+    elseif cmd == "settings" or cmd == "options" then
+        local ui = ns.UI and ns.UI.Settings
+        if ui and ui.Toggle then ui.Toggle() else say("The settings window is not available.") end
     elseif cmd == "icon" then
         local m = ns.UI and ns.UI.Minimap
         if not (m and m.Toggle) then return say("The minimap icon is not available.") end
@@ -125,6 +129,7 @@ f:SetScript("OnEvent", function(_, _, name)
     ns.Odds.SetView(SteveBookDB.ratio and "ratio" or "american")
     if ns.CasinoNet then ns.CasinoNet.Init() end
     if ns.RocketNet then ns.RocketNet.Init() end
+    if ns.Taxi then ns.Taxi.Init() end
     if ns.BookLobby then ns.BookLobby.Init() end
     if ns.UI and ns.UI.Minimap then ns.UI.Minimap.Apply() end
     -- Seed the random numbers if this client lets us. It does not: `math.randomseed` is nil here (checked in

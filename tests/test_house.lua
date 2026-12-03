@@ -268,12 +268,25 @@ check(Client.MyTurn(btc, btc.me) ~= nil, "and it is their turn")
 local before = House.PlayerTotals(rec)
 assert(CN.Act(bt.code, "stand")); settle()
 for _ = 1, 3 do stub.advance(1); stub.runAfters() end
-eq(bt.status, "betting", "the table reopens by itself"); eq(bt.round, 2, "round 2")
+-- no 5 s wait at a house: the finished hand stays on show and the next wager deals the next hand
+eq(bt.status, "results", "the finished hand stays on the table"); eq(bt.round, 1, "(still round 1)")
 eq(House.PlayerTotals(rec) - before, 1, "the hand counted as a round")
 eq(db.houses.Steve.games.blackjack.net, -1000, "16 against 17: the player lost 10s")
-eq(btc.balance, 50000, "and the chips are topped up")
-eq(btc.state.status, "betting", "the player may bet again")
+eq(btc.balance, 50000, "the chips were topped up the moment the hand was paid")
+check(Client.CanBet(btc), "the player may bet while the result is on show")
+stub.advance(60); stub.runAfters(); stub.runTickers()
+eq(bt.status, "results", "nothing reopens it on a timer")
+bt.bj.shoe = { "TS", "9H", "6D", "8C", "KH", "2C", "3C" }; bt.bj.pos = 1
+assert(CN.Wager(bt.code, 1000)); settle()
+eq(bt.status, "playing", "the wager dealt the next hand at once"); eq(bt.round, 2, "round 2")
+eq(btc.state.status, "playing", "the player sees it")
+assert(CN.Act(bt.code, "stand")); settle()
+for _ = 1, 3 do stub.advance(1); stub.runAfters() end
+eq(bt.status, "results", "and that one waits too")
 eq(#Casino.List(db), 2, "(two house tables)")
+-- an ordinary table keeps its pause (test_casino_net covers the reopening); betting stays closed during it
+check(not Client.CanBet({ status = "seated", game = "blackjack", state = { status = "results" } }), "no betting during results at a normal table")
+check(not Client.CanBet({ status = "seated", house = "Steve", game = "roulette", state = { status = "results" } }), "nor at a house roulette table")
 
 ------------------------------------------------------------------------------------------
 -- 3. The bookie
@@ -366,10 +379,10 @@ db.houseBook.players = {}
 fromWire("Steve lol", "LOBBY_HOUSE", LOBBY, { on = true, minBet = 100, maxBet = 10000 })
 UI.Show(); settle()
 local plays = allByText("Play vs Steve")
-eq(#plays, 4, "each game offers Steve's house")
+eq(#plays, 5, "each game offers Steve's house")
 eq(plays[1]:IsEnabled(), true, "the button is live")
 fromWire("Steve lol", "LOBBY_HOUSE", LOBBY, { on = false, minBet = 100, maxBet = 10000 }); UI.Refresh()
-check(#allByText("House closed") == 4 and not allByText("House closed")[1]:IsEnabled(), "a closed house cannot be started")
+check(#allByText("House closed") == 5 and not allByText("House closed")[1]:IsEnabled(), "a closed house cannot be started")
 fromWire("Steve lol", "LOBBY_HOUSE", LOBBY, { on = true, minBet = 100, maxBet = 10000 }); UI.Refresh()
 click(allByText("Play vs Steve")[1]); settle()
 local spin = allByText("Spin")[1]
@@ -397,6 +410,15 @@ check(textOf("Dealing in") == nil and textOf("The host deals") == nil, "and ment
 for _, f in ipairs(allByText("Leave table")) do f:Show() end
 UI.Refresh()
 for _, f in ipairs(allByText("Leave table")) do check(not f:IsShown(), "blackjack hides Leave too") end
+-- a finished hand stays on show with no countdown; a bet deals the next one
+bjT.bj.shoe = { "TS", "9H", "6D", "8C", "KH", "2C", "3C" }; bjT.bj.pos = 1
+assert(CN.Wager(bjT.code, 1000)); settle()
+assert(CN.Act(bjT.code, "stand")); settle()
+for _ = 1, 3 do stub.advance(1); stub.runAfters() end
+UI.Refresh()
+eq(bjT.status, "results", "(the last hand is on the table)")
+check(textOf("next round in") == nil, "no countdown to the next round at a house")
+check(textOf("Place a bet to deal the next hand") ~= nil, "the window says a bet deals the next hand")
 
 -- the bookie's books
 check(#allByText("My house") == 1, "the launcher has a My house button")
